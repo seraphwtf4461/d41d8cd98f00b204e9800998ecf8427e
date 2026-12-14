@@ -1,13 +1,13 @@
 --[[
-	Translucent
+	seraph.wtf
 	A dark, translucent UI library for Roblox.
 
 	Usage:
 		local Library = loadstring(game:HttpGet("<url>"))()
-		local Window = Library:CreateWindow({ Title = "Translucent" })
-		-- The watermark (top left) and the keybind list (right) start built in.
+		local Window = Library:CreateWindow({ Title = "seraph.wtf" })
+		-- The watermark (top left) and the keybind list (bottom left) start built in.
 		-- Disable them with { Watermark = false, KeybindList = false }.
-		-- Other side: { KeybindList = { Side = "Left" } }
+		-- Other side: { KeybindList = { Side = "Right" } }
 
 		local Aimbot = Window:Tab("Aimbot", "◎")
 		local Main = Aimbot:Section("Aimbot")
@@ -406,7 +406,7 @@ local function getGui()
 		return Gui
 	end
 	Gui = new("ScreenGui", {
-		Name = "Translucent",
+		Name = "seraph.wtf",
 		ResetOnSpawn = false,
 		IgnoreGuiInset = true,
 		DisplayOrder = 999999,
@@ -960,7 +960,7 @@ function Library:CreateWindow(config)
 	local gui = getGui()
 
 	local Window = {}
-	Window.Title = config.Title or "Translucent"
+	Window.Title = config.Title or "seraph.wtf"
 	Window.Tabs = {}
 	Window.Sections = {}
 	Window.Elements = {}
@@ -980,6 +980,44 @@ function Library:CreateWindow(config)
 	corner(main, 10)
 	stroke(main, Theme.Stroke, 1)
 	popIn(main, 0.97)
+
+	-- the frame that sits behind the window, plus a soft shadow (reference image)
+	local backdrop = new("Frame", {
+		Name = "Backdrop",
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.new(0.5, 6, 0.5, 8),
+		Size = UDim2.fromOffset((config.Width or 720) + 12, (config.Height or 460) + 12),
+		BackgroundColor3 = Color3.fromRGB(16, 16, 19),
+		BackgroundTransparency = 0.15,
+		BorderSizePixel = 0,
+		ZIndex = 0,
+		Parent = gui,
+	})
+	corner(backdrop, 13)
+	stroke(backdrop, Color3.fromRGB(40, 40, 48), 1, 0.3)
+
+	local windowShadow = new("ImageLabel", {
+		Name = "Shadow",
+		Image = "rbxassetid://3523728077",
+		ImageColor3 = Color3.fromRGB(24, 24, 24),
+		ImageTransparency = 0.7,
+		ScaleType = Enum.ScaleType.Slice,
+		SliceCenter = Rect.new(10, 10, 90, 90),
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		Size = UDim2.fromOffset((config.Width or 720) + 26, (config.Height or 460) + 26),
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		ZIndex = 0,
+		Parent = gui,
+	})
+
+	local function syncBackdrop()
+		local p = main.Position
+		backdrop.Position = UDim2.new(p.X.Scale, p.X.Offset + 6, p.Y.Scale, p.Y.Offset + 8)
+		windowShadow.Position = UDim2.new(p.X.Scale, p.X.Offset, p.Y.Scale, p.Y.Offset)
+	end
+	main:GetPropertyChangedSignal("Position"):Connect(syncBackdrop)
 
 	-- sidebar
 	local sidebar = new("Frame", {
@@ -1793,8 +1831,9 @@ function Library:CreateWindow(config)
 						Name = cfg.Name,
 						Mode = cfg.Mode or "Toggle",
 						ShowInList = cfg.ShowInList,
+						-- purple in the keybind list only while the key itself is triggered
 						Active = function()
-							return state
+							return kb and kb.Held or false
 						end,
 						Callback = function()
 							if not state then
@@ -2737,7 +2776,7 @@ function Library:CreateWindow(config)
 
 		local bar = new("Frame", {
 			Name = "Watermark",
-			Position = UDim2.fromOffset(16, 30),
+			Position = UDim2.fromOffset(16, 48),
 			Size = UDim2.new(0, 0, 0, 26),
 			AutomaticSize = Enum.AutomaticSize.X,
 			BackgroundColor3 = Color3.fromRGB(15, 15, 18),
@@ -2748,6 +2787,22 @@ function Library:CreateWindow(config)
 		})
 		corner(bar, 6)
 		stroke(bar, Theme.Stroke, 1, 0.45)
+
+		-- soft shadow behind the bar, same asset as the reference
+		new("ImageLabel", {
+			Name = "Shadow",
+			Image = "rbxassetid://3523728077",
+			ImageColor3 = Color3.fromRGB(24, 24, 24),
+			ImageTransparency = 0.7,
+			ScaleType = Enum.ScaleType.Slice,
+			SliceCenter = Rect.new(10, 10, 90, 90),
+			Position = UDim2.fromOffset(-6, -6),
+			Size = UDim2.new(1, 12, 1, 12),
+			BackgroundTransparency = 1,
+			BorderSizePixel = 0,
+			ZIndex = 449,
+			Parent = bar,
+		})
 
 		local row = new("Frame", {
 			Size = UDim2.new(0, 0, 1, 0),
@@ -2869,7 +2924,7 @@ function Library:CreateWindow(config)
 			conn:Disconnect()
 		end)
 
-		Library.NotifyOffset = 52
+		Library.NotifyOffset = 66
 		if notifyHolder and notifyHolder.Parent then
 			notifyHolder.Position = UDim2.fromOffset(14, 14 + Library.NotifyOffset)
 		end
@@ -3000,7 +3055,7 @@ function Library:CreateWindow(config)
 						Text = kb.Name,
 						TextSize = 11,
 						TextColor3 = kb:IsActive() and Theme.Accent or Theme.Text,
-						Size = UDim2.new(0.55, 0, 1, 0),
+						Size = UDim2.new(0.5, 0, 1, 0),
 						TextTruncate = Enum.TextTruncate.AtEnd,
 						ZIndex = 402,
 					})
@@ -3008,16 +3063,16 @@ function Library:CreateWindow(config)
 						Text = kb.Mode,
 						TextSize = 10,
 						TextColor3 = Theme.TextDim,
-						Size = UDim2.new(0.3, 0, 1, 0),
-						Position = UDim2.fromScale(0.55, 0),
+						Size = UDim2.new(0.25, 0, 1, 0),
+						Position = UDim2.fromScale(0.5, 0),
 						TextXAlignment = Enum.TextXAlignment.Right,
 						ZIndex = 402,
 					})
 					label(row, {
 						Text = inputName(kb.Input) or "",
 						TextSize = 11,
-						Size = UDim2.new(0.15, 0, 1, 0),
-						Position = UDim2.fromScale(0.85, 0),
+						Size = UDim2.new(0.25, 0, 1, 0),
+						Position = UDim2.fromScale(0.75, 0),
 						TextXAlignment = Enum.TextXAlignment.Right,
 						ZIndex = 402,
 					})
@@ -3064,6 +3119,12 @@ function Library:CreateWindow(config)
 
 	function Window:Destroy()
 		main:Destroy()
+		if backdrop then
+			backdrop:Destroy()
+		end
+		if windowShadow then
+			windowShadow:Destroy()
+		end
 	end
 
 	if config.Watermark ~= false then
@@ -3078,6 +3139,6 @@ end
 
 Library.new = Library.CreateWindow
 
-shared.Translucent = Library
+shared.Seraph = Library
 
 return Library
