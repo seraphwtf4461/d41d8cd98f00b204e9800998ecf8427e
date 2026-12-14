@@ -443,6 +443,29 @@ local function getGui()
 	if not ok or not Gui.Parent then
 		Gui.Parent = player:WaitForChild("PlayerGui")
 	end
+
+	-- every size in this library is a fixed pixel size. On a big screen that made the
+	-- whole menu look half as big as the reference, so the GUI is scaled to the screen.
+	-- 900 px tall (the size the design was copied at) uses a scale of 1.
+	local uiScale = Instance.new("UIScale")
+	uiScale.Parent = Gui
+	local function applyScale()
+		local viewport = workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize or Vector2.new(1600, 900)
+		uiScale.Scale = math.clamp(viewport.Y / 900, 0.75, 2.4)
+	end
+	applyScale()
+	task.spawn(function()
+		local camera = workspace.CurrentCamera
+		while Gui.Parent do
+			local cam = workspace.CurrentCamera
+			if cam and cam ~= camera then
+				camera = cam
+				cam:GetPropertyChangedSignal("ViewportSize"):Connect(applyScale)
+			end
+			applyScale()
+			task.wait(1)
+		end
+	end)
 	return Gui
 end
 
@@ -990,7 +1013,7 @@ function Library:CreateWindow(config)
 		Name = "Window",
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, 0.5),
-		Size = UDim2.fromOffset(config.Width or 720, config.Height or 460),
+		Size = UDim2.fromOffset(config.Width or 640, config.Height or 430),
 		BackgroundColor3 = Theme.Window,
 		BorderSizePixel = 0,
 		ClipsDescendants = true,
@@ -1005,7 +1028,7 @@ function Library:CreateWindow(config)
 		Name = "Backdrop",
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.new(0.5, 6, 0.5, 8),
-		Size = UDim2.fromOffset((config.Width or 720) + 12, (config.Height or 460) + 12),
+		Size = UDim2.fromOffset((config.Width or 640) + 12, (config.Height or 430) + 12),
 		BackgroundColor3 = Color3.fromRGB(16, 16, 19),
 		BackgroundTransparency = 0.15,
 		BorderSizePixel = 0,
@@ -1024,7 +1047,7 @@ function Library:CreateWindow(config)
 		SliceCenter = Rect.new(10, 10, 90, 90),
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, 0.5),
-		Size = UDim2.fromOffset((config.Width or 720) + 26, (config.Height or 460) + 26),
+		Size = UDim2.fromOffset((config.Width or 640) + 26, (config.Height or 430) + 26),
 		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
 		ZIndex = 0,
@@ -1838,7 +1861,8 @@ function Library:CreateWindow(config)
 				})
 				corner(box, 3)
 				local boxStroke = stroke(box, Theme.Stroke, 1)
-				local check = checkmark(box)
+				-- the check always shows, like the reference: grey box = off, purple box = on
+				local check = checkmark(box, true)
 
 				local nameLbl = label(row, {
 					Text = cfg.Name or "Toggle",
@@ -1898,7 +1922,7 @@ function Library:CreateWindow(config)
 					state = value and true or false
 					tween(box, { BackgroundColor3 = state and Theme.Accent or Theme.Element }, 0.12)
 					boxStroke.Transparency = state and 1 or 0
-					check.Visible = state
+					check.Visible = true
 					bounce(box, state and 0.6 or 0.85, 0.2)
 					if cfg.Flag then
 						Library.Flags[cfg.Flag] = state
