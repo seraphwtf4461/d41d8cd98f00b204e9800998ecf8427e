@@ -51,6 +51,7 @@ Library.Keybinds = {}
 Library.RefreshKeybinds = {}
 Library.AccentObjects = {}
 Library.NotifyOffset = 0
+Library.Scale = 1
 
 Library.Theme = {
 	Accent = Color3.fromRGB(124, 92, 250),
@@ -452,6 +453,7 @@ local function getGui()
 	local function applyScale()
 		local viewport = workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize or Vector2.new(1600, 900)
 		uiScale.Scale = math.clamp(viewport.Y / 900, 0.75, 2.4)
+		Library.Scale = uiScale.Scale
 	end
 	applyScale()
 	task.spawn(function()
@@ -1017,6 +1019,7 @@ function Library:CreateWindow(config)
 		BackgroundColor3 = Theme.Window,
 		BorderSizePixel = 0,
 		ClipsDescendants = true,
+		ZIndex = 10,
 		Parent = gui,
 	})
 	corner(main, 10)
@@ -1032,32 +1035,44 @@ function Library:CreateWindow(config)
 		BackgroundColor3 = Color3.fromRGB(16, 16, 19),
 		BackgroundTransparency = 0.15,
 		BorderSizePixel = 0,
-		ZIndex = 0,
+		ZIndex = 5,
 		Parent = gui,
 	})
 	corner(backdrop, 13)
 	stroke(backdrop, Color3.fromRGB(40, 40, 48), 1, 0.3)
 
-	local windowShadow = new("ImageLabel", {
-		Name = "Shadow",
-		Image = "rbxassetid://3523728077",
-		ImageColor3 = Color3.fromRGB(24, 24, 24),
-		ImageTransparency = 0.7,
-		ScaleType = Enum.ScaleType.Slice,
-		SliceCenter = Rect.new(10, 10, 90, 90),
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromScale(0.5, 0.5),
-		Size = UDim2.fromOffset((config.Width or 640) + 26, (config.Height or 430) + 26),
-		BackgroundTransparency = 1,
-		BorderSizePixel = 0,
-		ZIndex = 0,
-		Parent = gui,
-	})
+	-- soft shadow around the window: three rounded layers, each bigger than the window
+	-- and centred on it. No image asset, so it cannot stretch or sit off centre.
+	local shadowLayers = {}
+	do
+		local specs = {
+			{ pad = 8, alpha = 0.62, round = 12 },
+			{ pad = 16, alpha = 0.78, round = 18 },
+			{ pad = 26, alpha = 0.9, round = 26 },
+		}
+		for i, spec in next, specs do
+			local layer = new("Frame", {
+				Name = "Shadow",
+				AnchorPoint = Vector2.new(0.5, 0.5),
+				Position = UDim2.fromScale(0.5, 0.5),
+				Size = UDim2.fromOffset((config.Width or 640) + spec.pad * 2, (config.Height or 430) + spec.pad * 2),
+				BackgroundColor3 = Color3.fromRGB(20, 20, 24),
+				BackgroundTransparency = spec.alpha,
+				BorderSizePixel = 0,
+				ZIndex = 5 - i,
+				Parent = gui,
+			})
+			corner(layer, spec.round)
+			table.insert(shadowLayers, layer)
+		end
+	end
 
 	local function syncBackdrop()
 		local p = main.Position
 		backdrop.Position = UDim2.new(p.X.Scale, p.X.Offset + 6, p.Y.Scale, p.Y.Offset + 8)
-		windowShadow.Position = UDim2.new(p.X.Scale, p.X.Offset, p.Y.Scale, p.Y.Offset)
+		for _, layer in next, shadowLayers do
+			layer.Position = p
+		end
 	end
 	main:GetPropertyChangedSignal("Position"):Connect(syncBackdrop)
 
@@ -1307,29 +1322,54 @@ function Library:CreateWindow(config)
 	})
 	searchModal.Visible = false
 
-	-- dragging
+	-- dragging: hold the side bar or the top bar and move the window
 	do
 		local dragging, dragStart, startPos
-		local function bind(area)
-			area.InputBegan:Connect(function(input)
-				if input.UserInputType == Enum.UserInputType.MouseButton1 then
-					dragging = true
-					dragStart = input.Position
-					startPos = main.Position
-					input.Changed:Connect(function()
-						if input.UserInputState == Enum.UserInputState.End then
-							dragging = false
-						end
-					end)
+
+		local function inside(pos, frame)
+			if not frame or not frame.Parent then
+				return false
+			end
+			local p, s = frame.AbsolutePosition, frame.AbsoluteSize
+			return pos.X >= p.X and pos.X <= p.X + s.X and pos.Y >= p.Y and pos.Y <= p.Y + s.Y
+		end
+
+		UserInputService.InputBegan:Connect(function(input)
+			if input.UserInputType ~= Enum.UserInputType.MouseButton1 then
+				return
+			end
+			local pos = input.Position
+			if not inside(pos, main) then
+				return
+			end
+			-- the search box keeps its own clicks
+			if inside(pos, searchField) then
+				return
+			end
+			if not (inside(pos, top) or inside(pos, sidebar)) then
+				return
+			end
+			dragging = true
+			dragStart = input.Position
+			startPos = main.Position
+			input.Changed:Connect(function()
+				if input.UserInputState == Enum.UserInputState.End then
+					dragging = false
 				end
 			end)
-		end
-		bind(sidebar)
-		bind(top)
+		end)
+
 		UserInputService.InputChanged:Connect(function(input)
 			if dragging and input.UserInputType == Enum.UserInputType.MouseMovement then
-				local delta = input.Position - dragStart
-				main.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+				-- the screen scale grows every offset, so the mouse delta is divided by it
+				local scale = Library.Scale or 1
+				local delta = (input.Position - dragStart) / scale
+				main.Position = UDim2.new(
+					startPos.X.Scale,
+					startPos.X.Offset + delta.X,
+					startPos.Y.Scale,
+					startPos.Y.Offset + delta.Y
+				)
 			end
 		end)
 	end
@@ -3033,21 +3073,34 @@ function Library:CreateWindow(config)
 		corner(bar, 6)
 		stroke(bar, Theme.Stroke, 1, 0.45)
 
-		-- soft shadow behind the bar, same asset as the reference
-		new("ImageLabel", {
+		-- soft shadow behind the bar: bigger than the bar and centred on it
+		local shadow = new("Frame", {
 			Name = "Shadow",
-			Image = "rbxassetid://3523728077",
-			ImageColor3 = Color3.fromRGB(24, 24, 24),
-			ImageTransparency = 0.7,
-			ScaleType = Enum.ScaleType.Slice,
-			SliceCenter = Rect.new(10, 10, 90, 90),
-			Position = UDim2.fromOffset(-6, -6),
-			Size = UDim2.new(1, 12, 1, 12),
-			BackgroundTransparency = 1,
+			BackgroundColor3 = Color3.fromRGB(20, 20, 24),
+			BackgroundTransparency = 0.7,
 			BorderSizePixel = 0,
-			ZIndex = 449,
-			Parent = bar,
+			ZIndex = 448,
+			Parent = gui,
 		})
+		corner(shadow, 10)
+		local shadowOuter = new("Frame", {
+			Name = "ShadowOuter",
+			BackgroundColor3 = Color3.fromRGB(20, 20, 24),
+			BackgroundTransparency = 0.88,
+			BorderSizePixel = 0,
+			ZIndex = 447,
+			Parent = gui,
+		})
+		corner(shadowOuter, 14)
+		local function syncShadow()
+			local scale = Library.Scale or 1
+			local pos, size = bar.AbsolutePosition, bar.AbsoluteSize
+			shadow.Size = UDim2.fromOffset(size.X / scale + 14, size.Y / scale + 14)
+			shadow.Position = UDim2.fromOffset(pos.X / scale - 7, pos.Y / scale - 7)
+			shadowOuter.Size = UDim2.fromOffset(size.X / scale + 30, size.Y / scale + 30)
+			shadowOuter.Position = UDim2.fromOffset(pos.X / scale - 15, pos.Y / scale - 15)
+		end
+		task.defer(syncShadow)
 
 		local row = new("Frame", {
 			Size = UDim2.new(0, 0, 1, 0),
@@ -3164,6 +3217,7 @@ function Library:CreateWindow(config)
 				if timeLbl then
 					timeLbl.Text = os.date("%H:%M:%S")
 				end
+				syncShadow()
 				task.wait(0.5)
 			end
 			conn:Disconnect()
@@ -3204,6 +3258,35 @@ function Library:CreateWindow(config)
 		corner(panel, 6)
 		stroke(panel, Theme.Stroke, 1, 0.25)
 		pad(panel, 0, 0, 0, 6)
+
+		-- shadow behind the panel, bigger than the panel and centred on it
+		local panelShadow = new("Frame", {
+			Name = "KeybindShadow",
+			BackgroundColor3 = Color3.fromRGB(20, 20, 24),
+			BackgroundTransparency = 0.72,
+			BorderSizePixel = 0,
+			ZIndex = 398,
+			Parent = gui,
+		})
+		corner(panelShadow, 11)
+		local panelShadowOuter = new("Frame", {
+			Name = "KeybindShadowOuter",
+			BackgroundColor3 = Color3.fromRGB(20, 20, 24),
+			BackgroundTransparency = 0.9,
+			BorderSizePixel = 0,
+			ZIndex = 397,
+			Parent = gui,
+		})
+		corner(panelShadowOuter, 16)
+		local function syncPanelShadow()
+			local scale = Library.Scale or 1
+			local pos, size = panel.AbsolutePosition, panel.AbsoluteSize
+			panelShadow.Size = UDim2.fromOffset(size.X / scale + 14, size.Y / scale + 14)
+			panelShadow.Position = UDim2.fromOffset(pos.X / scale - 7, pos.Y / scale - 7)
+			panelShadowOuter.Size = UDim2.fromOffset(size.X / scale + 28, size.Y / scale + 28)
+			panelShadowOuter.Position = UDim2.fromOffset(pos.X / scale - 14, pos.Y / scale - 14)
+		end
+		task.defer(syncPanelShadow)
 
 		local root = new("Frame", {
 			Size = UDim2.new(1, 0, 0, 0),
@@ -3328,6 +3411,7 @@ function Library:CreateWindow(config)
 
 		table.insert(Library.RefreshKeybinds, refresh)
 		refresh()
+		task.defer(syncPanelShadow)
 
 		-- drag
 		local dragging, dragStart, startPos
@@ -3345,8 +3429,10 @@ function Library:CreateWindow(config)
 		end)
 		UserInputService.InputChanged:Connect(function(input)
 			if dragging and input.UserInputType == Enum.UserInputType.MouseMovement then
-				local delta = input.Position - dragStart
+				local scale = Library.Scale or 1
+				local delta = (input.Position - dragStart) / scale
 				panel.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+				syncPanelShadow()
 			end
 		end)
 
@@ -3367,8 +3453,10 @@ function Library:CreateWindow(config)
 		if backdrop then
 			backdrop:Destroy()
 		end
-		if windowShadow then
-			windowShadow:Destroy()
+		for _, layer in next, shadowLayers do
+			if layer.Parent then
+				layer:Destroy()
+			end
 		end
 	end
 
