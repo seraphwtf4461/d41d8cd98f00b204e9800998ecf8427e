@@ -374,6 +374,31 @@ local function chevron(parent, color)
 	return wrap
 end
 
+local function chevronPair(parent, color)
+	local wrap = new("Frame", {
+		Size = UDim2.fromOffset(8, 12),
+		BackgroundTransparency = 1,
+		Parent = parent,
+	})
+	local function bar(px, py, rot)
+		local f = new("Frame", {
+			Size = UDim2.fromOffset(1.5, 4),
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromScale(px, py),
+			Rotation = rot,
+			BackgroundColor3 = color,
+			BorderSizePixel = 0,
+			Parent = wrap,
+		})
+		corner(f, 1)
+	end
+	bar(0.35, 0.3, -22)
+	bar(0.65, 0.3, 22)
+	bar(0.35, 0.7, 22)
+	bar(0.65, 0.7, -22)
+	return wrap
+end
+
 local function registerAccent(entry)
 	table.insert(Library.AccentObjects, entry)
 	return entry
@@ -775,37 +800,39 @@ end
 function Library:AttachKeybind(row, kb, opts)
 	opts = opts or {}
 
-	local gear = new("TextButton", {
-		Size = UDim2.fromOffset(14, 14),
+	local gear
+	if opts.Gear then
+		gear = new("TextButton", {
+			Size = UDim2.fromOffset(12, 12),
+			AnchorPoint = Vector2.new(1, 0.5),
+			Position = UDim2.new(1, 0, 0.5, 0),
+			BackgroundTransparency = 1,
+			AutoButtonColor = false,
+			Text = "",
+			ZIndex = 3,
+			Parent = row,
+		})
+		drawGear(gear, Theme.TextDim)
+	end
+
+	-- plain text key, like the reference: no box around it
+	local chip = new("TextButton", {
+		Size = UDim2.new(0, 0, 1, 0),
 		AnchorPoint = Vector2.new(1, 0.5),
-		Position = UDim2.new(1, 0, 0.5, 0),
-		BackgroundColor3 = Theme.Element,
+		Position = UDim2.new(1, gear and -16 or 0, 0.5, 0),
+		AutomaticSize = Enum.AutomaticSize.X,
 		BackgroundTransparency = 1,
 		AutoButtonColor = false,
 		Text = "",
 		ZIndex = 3,
 		Parent = row,
 	})
-	corner(gear, 3)
-	drawGear(gear, Theme.TextDim)
-
-	local chip = new("TextButton", {
-		Size = UDim2.fromOffset(20, 14),
-		AnchorPoint = Vector2.new(1, 0.5),
-		Position = UDim2.new(1, -18, 0.5, 0),
-		BackgroundColor3 = Theme.Element,
-		AutoButtonColor = false,
-		Text = "",
-		ZIndex = 3,
-		Parent = row,
-	})
-	corner(chip, 3)
-	local chipStroke = stroke(chip, Theme.Stroke, 1, 0.5)
 	local chipLbl = label(chip, {
 		Text = "",
-		TextSize = 10,
-		TextColor3 = Theme.TextDim,
-		Size = UDim2.fromScale(1, 1),
+		TextSize = 11,
+		TextColor3 = Theme.Text,
+		Size = UDim2.new(0, 0, 1, 0),
+		AutomaticSize = Enum.AutomaticSize.X,
 		TextXAlignment = Enum.TextXAlignment.Center,
 		ZIndex = 4,
 	})
@@ -815,29 +842,19 @@ function Library:AttachKeybind(row, kb, opts)
 		local bound = name ~= "None"
 		chipLbl.Text = bound and name or "—"
 		chipLbl.TextColor3 = bound and Theme.Text or Theme.TextDim
-		chip.BackgroundTransparency = bound and 0 or 0.6
-		chip.Size = UDim2.fromOffset(bound and math.min(56, 10 + #name * 6) or 18, 14)
 	end
 
 	local function listen()
 		chipLbl.Text = "…"
 		chipLbl.TextColor3 = Theme.Accent
-		chip.BackgroundTransparency = 0
-		chipStroke.Color = Theme.Accent
-		chipStroke.Transparency = 0
-		local pulse = TweenService:Create(chipStroke, TweenInfo.new(0.45, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), { Transparency = 0.75 })
-		pulse:Play()
 		pendingKeybind = function(id)
-			pulse:Cancel()
-			chipStroke.Color = Theme.Stroke
-			chipStroke.Transparency = 0.5
 			if id == Enum.KeyCode.Escape or id == Enum.KeyCode.Backspace or id == Enum.KeyCode.Delete then
 				kb:SetInput(nil)
 			else
 				kb:SetInput(inputName(id))
 			end
 			paint()
-			bounce(chip, 0.7, 0.24)
+			bounce(chipLbl, 0.7, 0.24)
 		end
 	end
 
@@ -845,15 +862,17 @@ function Library:AttachKeybind(row, kb, opts)
 	chip.MouseButton2Click:Connect(function()
 		openKeyMenu(row, kb)
 	end)
-	gear.MouseButton1Click:Connect(function()
-		openKeyMenu(row, kb)
-	end)
-	gear.MouseEnter:Connect(function()
-		tween(gear, { BackgroundTransparency = 0.55 }, 0.1)
-	end)
-	gear.MouseLeave:Connect(function()
-		tween(gear, { BackgroundTransparency = 1 }, 0.1)
-	end)
+	if gear then
+		gear.MouseButton1Click:Connect(function()
+			openKeyMenu(row, kb)
+		end)
+		gear.MouseEnter:Connect(function()
+			tween(gear, { BackgroundTransparency = 0.55 }, 0.1)
+		end)
+		gear.MouseLeave:Connect(function()
+			tween(gear, { BackgroundTransparency = 1 }, 0.1)
+		end)
+	end
 
 	table.insert(kb.Listeners, function()
 		paint()
@@ -1071,8 +1090,9 @@ function Library:CreateWindow(config)
 		Parent = sidebar,
 	})
 	local tabLayout = Instance.new("UIListLayout")
-	tabLayout.Padding = UDim.new(0, 6)
+	tabLayout.Padding = UDim.new(0, 8)
 	tabLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+	tabLayout.VerticalAlignment = Enum.VerticalAlignment.Center
 	tabLayout.SortOrder = Enum.SortOrder.LayoutOrder
 	tabLayout.Parent = tabHolder
 
@@ -1145,25 +1165,6 @@ function Library:CreateWindow(config)
 	})
 	corner(magHandle, 1)
 
-	local escChip = new("Frame", {
-		Size = UDim2.fromOffset(28, 15),
-		AnchorPoint = Vector2.new(1, 0.5),
-		Position = UDim2.new(1, -54, 0.5, 0),
-		BackgroundColor3 = Theme.Element,
-		BorderSizePixel = 0,
-		Visible = false,
-		ZIndex = 2,
-		Parent = searchField,
-	})
-	corner(escChip, 3)
-	label(escChip, {
-		Text = "Esc",
-		TextSize = 10,
-		TextColor3 = Theme.TextDim,
-		Size = UDim2.fromScale(1, 1),
-		TextXAlignment = Enum.TextXAlignment.Center,
-	})
-
 	-- content
 	local content = new("Frame", {
 		Name = "Content",
@@ -1189,6 +1190,68 @@ function Library:CreateWindow(config)
 	stroke(results, Theme.Stroke, 1, 0.1)
 	pad(results, 4, 4, 4, 4)
 	list(results, 1)
+
+	-- header inside the palette: magnifier, the typed query, Esc
+	local searchHeader = new("Frame", {
+		Name = "SearchHeader",
+		Size = UDim2.new(1, 0, 0, 20),
+		BackgroundTransparency = 1,
+		LayoutOrder = -1,
+		ZIndex = 51,
+		Parent = results,
+	})
+	local hMag = new("Frame", {
+		Size = UDim2.fromOffset(9, 9),
+		Position = UDim2.fromOffset(4, 5),
+		BackgroundTransparency = 1,
+		ZIndex = 52,
+		Parent = searchHeader,
+	})
+	local hRing = new("Frame", {
+		Size = UDim2.fromOffset(6, 6),
+		BackgroundTransparency = 1,
+		ZIndex = 52,
+		Parent = hMag,
+	})
+	corner(hRing, 3)
+	stroke(hRing, Theme.TextDim, 1)
+	new("Frame", {
+		Size = UDim2.fromOffset(1, 3),
+		Position = UDim2.fromOffset(6, 5),
+		Rotation = -45,
+		BackgroundColor3 = Theme.TextDim,
+		BorderSizePixel = 0,
+		ZIndex = 52,
+		Parent = hMag,
+	})
+	local queryLbl = label(searchHeader, {
+		Text = "",
+		TextSize = 11,
+		TextColor3 = Theme.Text,
+		Position = UDim2.fromOffset(16, 0),
+		Size = UDim2.new(1, -58, 1, 0),
+		TextTruncate = Enum.TextTruncate.AtEnd,
+		ZIndex = 52,
+	})
+	local escChip = new("Frame", {
+		Size = UDim2.fromOffset(26, 14),
+		AnchorPoint = Vector2.new(1, 0.5),
+		Position = UDim2.new(1, 0, 0.5, 0),
+		BackgroundColor3 = Theme.Element,
+		BorderSizePixel = 0,
+		Visible = false,
+		ZIndex = 52,
+		Parent = searchHeader,
+	})
+	corner(escChip, 3)
+	label(escChip, {
+		Text = "Esc",
+		TextSize = 10,
+		TextColor3 = Theme.TextDim,
+		Size = UDim2.fromScale(1, 1),
+		TextXAlignment = Enum.TextXAlignment.Center,
+		ZIndex = 53,
+	})
 
 	local footer = new("Frame", {
 		Name = "Footer",
@@ -1404,6 +1467,7 @@ function Library:CreateWindow(config)
 		end
 
 		footerCount.Text = tostring(total) .. " Results"
+		queryLbl.Text = query
 		escChip.Visible = true
 		if not results.Visible then
 			popIn(results, 0.97)
@@ -1765,24 +1829,57 @@ function Library:CreateWindow(config)
 				hoverRow(row)
 
 				local box = new("Frame", {
-					Size = UDim2.fromOffset(14, 14),
-					Position = UDim2.new(0, 0, 0.5, -7),
+					Size = UDim2.fromOffset(13, 13),
+					Position = UDim2.new(0, 0, 0.5, -6.5),
 					BackgroundColor3 = Theme.Element,
 					BorderSizePixel = 0,
 					ZIndex = 2,
 					Parent = row,
 				})
-				corner(box, 4)
+				corner(box, 3)
 				local boxStroke = stroke(box, Theme.Stroke, 1)
 				local check = checkmark(box)
 
-				label(row, {
+				local nameLbl = label(row, {
 					Text = cfg.Name or "Toggle",
 					Position = UDim2.fromOffset(20, 0),
-					Size = UDim2.new(1, cfg.Keybind and -76 or -20, 1, 0),
+					Size = UDim2.new(1, (cfg.Keybind and -46 or -20) - (cfg.Swatch and 26 or 0), 1, 0),
+					TextColor3 = cfg.Color or Theme.Text,
 					TextTruncate = Enum.TextTruncate.AtEnd,
 					ZIndex = 2,
 				})
+
+				-- small colour preview at the right of the row (see "Draw Field Of View")
+				if cfg.Swatch then
+					local swatch = new("Frame", {
+						Size = UDim2.fromOffset(22, 10),
+						AnchorPoint = Vector2.new(1, 0.5),
+						Position = UDim2.new(1, 0, 0.5, 0),
+						BackgroundTransparency = 1,
+						ZIndex = 2,
+						Parent = row,
+					})
+					local main = new("Frame", {
+						Size = UDim2.fromOffset(13, 10),
+						BackgroundColor3 = cfg.Swatch,
+						BorderSizePixel = 0,
+						Parent = swatch,
+					})
+					corner(main, 2)
+					local light = new("Frame", {
+						Size = UDim2.fromOffset(7, 10),
+						Position = UDim2.fromOffset(15, 0),
+						BackgroundColor3 = cfg.Swatch:Lerp(Color3.new(1, 1, 1), 0.3),
+						BorderSizePixel = 0,
+						Parent = swatch,
+					})
+					corner(light, 2)
+					cfg.SwatchFrame = swatch
+					cfg.SwatchSet = function(c)
+						main.BackgroundColor3 = c
+						light.BackgroundColor3 = c:Lerp(Color3.new(1, 1, 1), 0.3)
+					end
+				end
 
 				local state = cfg.Default and true or false
 				local toggle = {}
@@ -1888,6 +1985,7 @@ function Library:CreateWindow(config)
 				label(row, {
 					Text = cfg.Name or "Slider",
 					Size = UDim2.new(0.68, 0, 0, 16),
+					TextColor3 = cfg.Color or Theme.Text,
 					TextTruncate = Enum.TextTruncate.AtEnd,
 				})
 				local valueBox = new("TextBox", {
@@ -2017,33 +2115,36 @@ function Library:CreateWindow(config)
 
 			local function createDropdown(cfg, multi)
 				local values = cfg.Values or {}
-				local row = rowBase(24, true)
+				-- label on its own line, field under it (reference image)
+				local row = rowBase(42, true)
 				label(row, {
 					Text = cfg.Name or "Dropdown",
-					Size = UDim2.new(0.5, 0, 1, 0),
+					Size = UDim2.new(1, 0, 0, 16),
 					TextTruncate = Enum.TextTruncate.AtEnd,
 				})
-				local valueLbl = label(row, {
-					Text = "",
-					Position = UDim2.new(0.5, 0, 0, 0),
-					Size = UDim2.new(0.5, -18, 1, 0),
-					TextColor3 = Theme.TextDim,
-					TextXAlignment = Enum.TextXAlignment.Right,
-					TextTruncate = Enum.TextTruncate.AtEnd,
-				})
-				local chev = chevron(row, Theme.TextDim)
-				chev.AnchorPoint = Vector2.new(1, 0.5)
-				chev.Position = UDim2.new(1, -4, 0.5, 0)
-
-				local glow = new("Frame", {
-					Size = UDim2.fromScale(1, 1),
-					BackgroundTransparency = 1,
+				local field = new("Frame", {
+					Position = UDim2.fromOffset(0, 20),
+					Size = UDim2.new(1, 0, 0, 20),
+					BackgroundColor3 = Theme.Field,
 					BorderSizePixel = 0,
-					ZIndex = 0,
+					ZIndex = 1,
 					Parent = row,
 				})
-				corner(glow, 5)
-				local glowStroke = stroke(glow, Theme.Accent, 1, 1)
+				corner(field, 4)
+				local glowStroke = stroke(field, Theme.Stroke, 1, 0.35)
+				local valueLbl = label(field, {
+					Text = "",
+					Position = UDim2.fromOffset(8, 0),
+					Size = UDim2.new(1, -30, 1, 0),
+					TextColor3 = Theme.TextDim,
+					TextSize = 12,
+					TextTruncate = Enum.TextTruncate.AtEnd,
+					ZIndex = 2,
+				})
+				local chev = chevronPair(field, Theme.TextDim)
+				chev.AnchorPoint = Vector2.new(1, 0.5)
+				chev.Position = UDim2.new(1, -10, 0.5, 0)
+				chev.ZIndex = 2
 
 				local current = cfg.Default or values[1]
 				local selected = {}
@@ -2094,20 +2195,21 @@ function Library:CreateWindow(config)
 						return
 					end
 					closePopup()
-					tween(glowStroke, { Transparency = 0.25 }, 0.12)
+					glowStroke.Color = Theme.Accent
+					tween(glowStroke, { Transparency = 0 }, 0.12)
 
 					local itemHeight = 20
 					local height = math.min(#values * (itemHeight + 2) + 8, 170)
-					local x, y = row.AbsolutePosition.X, row.AbsolutePosition.Y + row.AbsoluteSize.Y + 4
+					local x, y = field.AbsolutePosition.X, field.AbsolutePosition.Y + field.AbsoluteSize.Y + 2
 					if y + height > (workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize.Y or 1080) - 8 then
-						y = row.AbsolutePosition.Y - height - 4
+						y = field.AbsolutePosition.Y - height - 2
 					end
-					x, y = clampToScreen(x, y, row.AbsoluteSize.X, height)
+					x, y = clampToScreen(x, y, field.AbsoluteSize.X, height)
 
 					local popup = new("Frame", {
 						Name = "Dropdown",
 						Position = UDim2.fromOffset(x, y),
-						Size = UDim2.fromOffset(row.AbsoluteSize.X, height),
+						Size = UDim2.fromOffset(field.AbsoluteSize.X, height),
 						BackgroundColor3 = Theme.Popup,
 						BorderSizePixel = 0,
 						ClipsDescendants = true,
@@ -2116,7 +2218,8 @@ function Library:CreateWindow(config)
 					})
 					corner(popup, 6)
 					popup.Destroying:Connect(function()
-						glowStroke.Transparency = 1
+						glowStroke.Color = Theme.Stroke
+						glowStroke.Transparency = 0.35
 					end)
 					stroke(popup, Theme.Stroke, 1, 0.1)
 					popIn(popup, 0.97)
@@ -2250,8 +2353,112 @@ function Library:CreateWindow(config)
 				return createDropdown(cfg, false)
 			end
 
+			-- values shown as a plain list with checks on the right, like the reference
 			function section:MultiDropdown(cfg)
-				return createDropdown(cfg, true)
+				local values = cfg.Values or {}
+				local selected = {}
+				if type(cfg.Default) == "table" then
+					for _, v in next, cfg.Default do
+						selected[v] = true
+					end
+				elseif cfg.Default ~= nil then
+					selected[cfg.Default] = true
+				end
+
+				local row = rowBase(18 + #values * 16, false)
+				label(row, {
+					Text = cfg.Name or "Multi Dropdown",
+					Size = UDim2.new(1, 0, 0, 16),
+					TextTruncate = Enum.TextTruncate.AtEnd,
+				})
+
+				local holder = new("Frame", {
+					Position = UDim2.fromOffset(0, 18),
+					Size = UDim2.new(1, 0, 0, #values * 16),
+					BackgroundTransparency = 1,
+					Parent = row,
+				})
+				list(holder, 0)
+
+				local dropdown = {}
+
+				local function valuesOut()
+					local out = {}
+					for _, v in next, values do
+						if selected[v] then
+							table.insert(out, v)
+						end
+					end
+					return out
+				end
+
+				local function fire()
+					if cfg.Flag then
+						Library.Flags[cfg.Flag] = valuesOut()
+					end
+					if cfg.Callback then
+						task.spawn(cfg.Callback, valuesOut())
+					end
+				end
+
+				local entries = {}
+				for i, v in next, values do
+					local item = new("TextButton", {
+						Size = UDim2.new(1, 0, 0, 16),
+						BackgroundTransparency = 1,
+						AutoButtonColor = false,
+						Text = "",
+						LayoutOrder = i,
+						Parent = holder,
+					})
+					local itemLbl = label(item, {
+						Text = tostring(v),
+						Size = UDim2.new(1, -16, 1, 0),
+						TextSize = 12,
+						TextColor3 = selected[v] and Theme.Accent or Theme.TextDim,
+						TextTruncate = Enum.TextTruncate.AtEnd,
+					})
+					local mark = new("Frame", {
+						Size = UDim2.fromOffset(10, 10),
+						AnchorPoint = Vector2.new(1, 0.5),
+						Position = UDim2.new(1, 0, 0.5, 0),
+						BackgroundTransparency = 1,
+						Visible = selected[v] and true or false,
+						Parent = item,
+					})
+					checkmark(mark, true)
+					entries[v] = { Label = itemLbl, Mark = mark }
+					item.MouseButton1Click:Connect(function()
+						selected[v] = not selected[v] or nil
+						itemLbl.TextColor3 = selected[v] and Theme.Accent or Theme.TextDim
+						mark.Visible = selected[v] and true or false
+						fire()
+					end)
+				end
+
+				function dropdown:Get()
+					return valuesOut()
+				end
+
+				function dropdown:Set(v)
+					selected = {}
+					if type(v) == "table" then
+						for _, item in next, v do
+							selected[item] = true
+						end
+					end
+					for value, entry in next, entries do
+						entry.Label.TextColor3 = selected[value] and Theme.Accent or Theme.TextDim
+						entry.Mark.Visible = selected[value] and true or false
+					end
+					fire()
+				end
+
+				if cfg.Flag then
+					Library.Flags[cfg.Flag] = valuesOut()
+				end
+				register(cfg.Name, row)
+				return dropdown
 			end
 
 			function section:Button(cfg)
@@ -2358,7 +2565,7 @@ function Library:CreateWindow(config)
 				if cfg.Default ~= nil then
 					kb:SetInput(cfg.Default)
 				end
-				Library:AttachKeybind(row, kb, cfg)
+				Library:AttachKeybind(row, kb, { Gear = true, Flag = cfg.Flag })
 
 				row.MouseButton2Click:Connect(function()
 					openKeyMenu(row, kb)
@@ -2380,20 +2587,33 @@ function Library:CreateWindow(config)
 					TextTruncate = Enum.TextTruncate.AtEnd,
 				})
 				local swatch = new("Frame", {
-					Size = UDim2.fromOffset(14, 14),
+					Size = UDim2.fromOffset(24, 12),
 					AnchorPoint = Vector2.new(1, 0.5),
 					Position = UDim2.new(1, 0, 0.5, 0),
-					BackgroundColor3 = color,
-					BorderSizePixel = 0,
+					BackgroundTransparency = 1,
 					Parent = row,
 				})
-				corner(swatch, 3)
-				stroke(swatch, Theme.Stroke, 1, 0.4)
+				local swMain = new("Frame", {
+					Size = UDim2.fromOffset(14, 12),
+					BackgroundColor3 = color,
+					BorderSizePixel = 0,
+					Parent = swatch,
+				})
+				corner(swMain, 2)
+				local swLight = new("Frame", {
+					Size = UDim2.fromOffset(8, 12),
+					Position = UDim2.fromOffset(16, 0),
+					BackgroundColor3 = color:Lerp(Color3.new(1, 1, 1), 0.3),
+					BorderSizePixel = 0,
+					Parent = swatch,
+				})
+				corner(swLight, 2)
 
 				local picker = {}
 
 				local function fire()
-					swatch.BackgroundColor3 = color
+					swMain.BackgroundColor3 = color
+					swLight.BackgroundColor3 = color:Lerp(Color3.new(1, 1, 1), 0.3)
 					if cfg.Flag then
 						Library.Flags[cfg.Flag] = color
 					end
@@ -2409,7 +2629,7 @@ function Library:CreateWindow(config)
 					end
 					closePopup()
 
-					local width, height = 172, 196
+					local width, height = 172, 208
 					local x, y = row.AbsolutePosition.X + row.AbsoluteSize.X - width, row.AbsolutePosition.Y + row.AbsoluteSize.Y + 4
 					x, y = clampToScreen(x, y, width, height)
 
@@ -2517,17 +2737,17 @@ function Library:CreateWindow(config)
 						Parent = hueBar,
 					})
 
+					-- alpha runs along the bottom of the square, like the reference
 					local alphaBar = new("Frame", {
-						Position = UDim2.fromOffset(148, 28),
-						Size = UDim2.fromOffset(10, 88),
+						Position = UDim2.fromOffset(10, 120),
+						Size = UDim2.fromOffset(116, 8),
 						BackgroundColor3 = color,
 						BorderSizePixel = 0,
 						ZIndex = 301,
 						Parent = popup,
 					})
-					corner(alphaBar, 3)
+					corner(alphaBar, 2)
 					local ag = Instance.new("UIGradient")
-					ag.Rotation = 90
 					ag.Color = ColorSequence.new(Color3.new(1, 1, 1))
 					ag.Transparency = NumberSequence.new({
 						NumberSequenceKeypoint.new(0, 0),
@@ -2536,8 +2756,9 @@ function Library:CreateWindow(config)
 					ag.Parent = alphaBar
 
 					local alphaKnob = new("Frame", {
-						Size = UDim2.new(1, 3, 0, 2),
+						Size = UDim2.new(0, 2, 1, 3),
 						AnchorPoint = Vector2.new(0.5, 0.5),
+						Position = UDim2.new(1, 0, 0.5, 0),
 						BackgroundColor3 = Color3.new(1, 1, 1),
 						BorderSizePixel = 0,
 						ZIndex = 302,
@@ -2545,7 +2766,7 @@ function Library:CreateWindow(config)
 					})
 
 					local hexField = new("Frame", {
-						Position = UDim2.fromOffset(10, 122),
+						Position = UDim2.fromOffset(10, 136),
 						Size = UDim2.fromOffset(92, 20),
 						BackgroundColor3 = Theme.Field,
 						BorderSizePixel = 0,
@@ -2578,7 +2799,7 @@ function Library:CreateWindow(config)
 
 					local alphaLbl = label(popup, {
 						Text = "A 100%",
-						Position = UDim2.fromOffset(108, 122),
+						Position = UDim2.fromOffset(108, 136),
 						Size = UDim2.new(1, -116, 0, 20),
 						TextSize = 10,
 						TextColor3 = Theme.TextDim,
@@ -2588,7 +2809,7 @@ function Library:CreateWindow(config)
 
 					local rgbLbl = label(popup, {
 						Text = "",
-						Position = UDim2.fromOffset(10, 146),
+						Position = UDim2.fromOffset(10, 162),
 						Size = UDim2.new(1, -20, 0, 14),
 						TextSize = 10,
 						TextColor3 = Theme.TextDim,
@@ -2604,7 +2825,7 @@ function Library:CreateWindow(config)
 					end
 
 					rainbowBtn = new("TextButton", {
-						Position = UDim2.fromOffset(4, 164),
+						Position = UDim2.fromOffset(4, 182),
 						Size = UDim2.fromOffset(76, 20),
 						BackgroundTransparency = 1,
 						AutoButtonColor = false,
@@ -2616,7 +2837,7 @@ function Library:CreateWindow(config)
 						Parent = popup,
 					})
 					fadingBtn = new("TextButton", {
-						Position = UDim2.fromOffset(84, 164),
+						Position = UDim2.fromOffset(84, 182),
 						Size = UDim2.fromOffset(76, 20),
 						BackgroundTransparency = 1,
 						AutoButtonColor = false,
@@ -2633,7 +2854,7 @@ function Library:CreateWindow(config)
 						sv.BackgroundColor3 = Color3.fromHSV(hue, 1, 1)
 						svKnob.Position = UDim2.fromScale(sat, 1 - val)
 						hueKnob.Position = UDim2.new(0.5, 0, hue, 0)
-						alphaKnob.Position = UDim2.new(0.5, 0, 1 - alpha, 0)
+						alphaKnob.Position = UDim2.new(1 - alpha, 0, 0.5, 0)
 						alphaBar.BackgroundColor3 = color
 						hexBox.Text = string.format(
 							"#%02X%02X%02X",
@@ -2683,7 +2904,7 @@ function Library:CreateWindow(config)
 						refresh()
 					end)
 					dragArea(alphaBar, function(input)
-						alpha = 1 - math.clamp((input.Position.Y - alphaBar.AbsolutePosition.Y) / math.max(alphaBar.AbsoluteSize.Y, 1), 0, 1)
+						alpha = 1 - math.clamp((input.Position.X - alphaBar.AbsolutePosition.X) / math.max(alphaBar.AbsoluteSize.X, 1), 0, 1)
 						refresh()
 					end)
 
